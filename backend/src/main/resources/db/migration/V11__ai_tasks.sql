@@ -1,0 +1,20 @@
+CREATE TABLE ai_tasks (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ user_id BIGINT NOT NULL,
+ idempotency_key VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ kind VARCHAR(16) NOT NULL,
+ scene VARCHAR(500) NOT NULL,
+ style VARCHAR(100) NOT NULL DEFAULT '',
+ device VARCHAR(40) NOT NULL DEFAULT '',
+ status VARCHAR(16) NOT NULL,
+ result_text TEXT NULL,
+ error_message VARCHAR(255) NULL,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ deadline DATETIME(6) NOT NULL,
+ completed_at DATETIME(6) NULL,
+ UNIQUE KEY uk_ai_task_key (user_id,idempotency_key),
+ KEY idx_ai_task_expiry (status,deadline),
+ KEY idx_ai_task_user (user_id,id),
+ CONSTRAINT fk_ai_task_user FOREIGN KEY(user_id) REFERENCES users(id),
+ CONSTRAINT ck_ai_task_status CHECK (status IN ('RUNNING','SUCCEEDED','FAILED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

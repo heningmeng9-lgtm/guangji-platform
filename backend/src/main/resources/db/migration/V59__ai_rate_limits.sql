@@ -1,0 +1,5 @@
+CREATE TABLE ai_rate_limits (
+ scope_key VARCHAR(160) NOT NULL PRIMARY KEY,
+ window_start DATETIME(6) NOT NULL,
+ requests INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

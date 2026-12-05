@@ -1,0 +1,7 @@
+CREATE TABLE system_settings (
+ setting_key VARCHAR(80) NOT NULL PRIMARY KEY,
+ setting_value VARCHAR(2000) NOT NULL,
+ updated_by BIGINT NOT NULL,
+ updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+ CONSTRAINT fk_system_setting_updater FOREIGN KEY (updated_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

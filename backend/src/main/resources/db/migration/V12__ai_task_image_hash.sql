@@ -1,0 +1,1 @@
+ALTER TABLE ai_tasks ADD COLUMN image_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '';

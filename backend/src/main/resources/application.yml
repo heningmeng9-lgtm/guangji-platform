@@ -1,0 +1,83 @@
+spring:
+  ai:
+    model:
+      chat: ${AI_CHAT_MODEL:none}
+      embedding: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+    openai:
+      base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      api-key: ${QWEN_API_KEY:}
+      chat:
+        completions-path: /chat/completions
+        options:
+          model: ${QWEN_MODEL:qwen3.7-plus}
+    retry:
+      max-attempts: 1
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+  application:
+    name: guangji-backend
+  mail:
+    # Verification codes fall back to the application log when SMTP_HOST is empty.
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:25}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    from: ${SMTP_FROM:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.ssl.enable: ${SMTP_SSL:false}
+  servlet:
+    multipart:
+      # Product uploads are intentionally bounded; individual endpoints may be stricter.
+      max-file-size: ${UPLOAD_MAX_FILE_SIZE:12MB}
+      max-request-size: ${UPLOAD_MAX_REQUEST_SIZE:24MB}
+      file-size-threshold: ${UPLOAD_FILE_SIZE_THRESHOLD:1MB}
+server:
+  port: 8080
+guangji:
+  cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:capacitor://localhost,http://localhost}
+  # Keep purchases off until a provider callback verifies real payments.
+  credit-purchases-enabled: ${CREDIT_PURCHASES_ENABLED:false}
+  manual-payment-qr-url: ${MANUAL_PAYMENT_QR_URL:}
+  manual-payment-payee-name: ${MANUAL_PAYMENT_PAYEE_NAME:}
+  manual-payment-instructions: ${MANUAL_PAYMENT_INSTRUCTIONS:请扫码转账，转账后提交订单号等待人工核验。}
+  # Only enable this for local development; production must fail closed if SMTP is absent.
+  email-log-fallback: ${EMAIL_LOG_FALLBACK:false}
+  bootstrap-admin:
+    account: ${ADMIN_BOOTSTRAP_ACCOUNT:}
+    password: ${ADMIN_BOOTSTRAP_PASSWORD:}
+    nickname: ${ADMIN_BOOTSTRAP_NICKNAME:}
+  demo-unlimited:
+    account: ${DEMO_UNLIMITED_ACCOUNT:guangji-demo}
+    password: ${DEMO_UNLIMITED_PASSWORD:}
+    nickname: ${DEMO_UNLIMITED_NICKNAME:光迹体验账号}
+  sandbox-payments-enabled: ${SANDBOX_PAYMENTS_ENABLED:false}
+  vision-model: ${QWEN_VISION_MODEL:}
+  style-search:
+    enabled: ${STYLE_SEARCH_ENABLED:false}
+    url: ${STYLE_SEARCH_URL:http://127.0.0.1:9200}
+  ai-url: ${AI_SERVICE_URL:http://127.0.0.1:8000}
+  ai-token: ${AI_INTERNAL_TOKEN:}
+  storage-dir: ${LOCAL_STORAGE_DIR:./data/uploads}
+  apk-dir: ${LOCAL_APK_DIR:./data/apk}
+  apk-max-bytes: ${APK_MAX_BYTES:125829120}
+  work-quota-bytes: ${WORK_QUOTA_BYTES:209715200}
+  storage-provider: ${STORAGE_PROVIDER:local}
+  s3:
+    endpoint: ${S3_ENDPOINT:}
+    region: ${S3_REGION:us-east-1}
+    bucket: ${S3_BUCKET:}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    prefix: ${S3_PREFIX:guangji}
+    path-style: ${S3_PATH_STYLE:true}
+  image-retention-days: ${IMAGE_RETENTION_DAYS:30}
+  live-media-max-per-plan: ${LIVE_MEDIA_MAX_PER_PLAN:30}
+  # Server-side guard for the camera's continuous vision requests.
+  live-guide-min-interval-ms: ${LIVE_GUIDE_MIN_INTERVAL_MS:400}

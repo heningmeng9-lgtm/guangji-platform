@@ -1,0 +1,2 @@
+ALTER TABLE light_plans ADD COLUMN shoot_at DATETIME(6) NULL, ADD COLUMN location_note VARCHAR(500) NULL, ADD COLUMN people_relation VARCHAR(500) NULL, ADD COLUMN equipment_detail VARCHAR(2000) NULL;
+ALTER TABLE light_plan_steps ADD COLUMN source_type VARCHAR(16) NOT NULL DEFAULT 'CUSTOM', ADD COLUMN source_id BIGINT NULL, ADD COLUMN source_label VARCHAR(160) NULL, ADD CONSTRAINT ck_light_step_source CHECK (source_type IN ('STYLE','INSPIRATION','AI','CUSTOM'));

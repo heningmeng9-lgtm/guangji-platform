@@ -1,0 +1,12 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { productApi } from '../product-api'
+import { confirm, prompt } from '../dialog'
+type Order={id:number;account:string;nickname:string;title:string;credits:number;priceMinor:number;currency:string;paymentReference:string;buyerNote?:string;createdAt:string}
+const orders=ref<Order[]>([]),message=ref(''),busy=ref<number|null>(null)
+const money=(minor:number,currency='CNY')=>new Intl.NumberFormat('zh-CN',{style:'currency',currency}).format(minor/100)
+async function load(){try{orders.value=await productApi<Order[]>('/credits/admin/orders/pending')}catch(e){message.value=e instanceof Error?e.message:'加载失败'}}
+async function decide(order:Order,approved:boolean){const note=await prompt(approved?'确认已实际到账后发放积分。核验备注（可选）':'填写拒绝原因','',{placeholder:approved?'如：已核对微信流水':'如：未查到对应款项'});if(note===null)return;if(!approved&&!await confirm('确认拒绝这笔充值申请？',{confirmText:'拒绝',destructive:true}))return;busy.value=order.id;try{await productApi(`/credits/admin/orders/${order.id}/${approved?'approve':'reject'}`,{method:'POST',body:JSON.stringify({note})});message.value=approved?`订单 #${order.id} 已发放积分。`:`订单 #${order.id} 已拒绝。`;await load()}catch(e){message.value=e instanceof Error?e.message:'操作失败'}finally{busy.value=null}}
+onMounted(load)
+</script>
+<template><main class="admin"><aside><RouterLink class="brand" to="/">光迹 <small>ADMIN</small></RouterLink><RouterLink to="/admin">拍法内容</RouterLink><RouterLink to="/admin/operations">管理中心</RouterLink><button class="active">充值核验</button></aside><section><header><div><p class="eyebrow">MANUAL PAYMENT REVIEW</p><h1>充值核验</h1></div><button class="secondary-button" @click="load">刷新</button></header><p class="card-meta">仅在你已确认个人收款码实际到账后，才可批准并发放积分。</p><p v-if="message" class="form-message">{{message}}</p><p v-if="!orders.length" class="card-meta">没有待核验充值订单。</p><article v-for="order in orders" :key="order.id" class="admin-card"><p class="card-meta">订单 #{{order.id}} · {{order.createdAt}}</p><h2>{{order.title}} · {{money(order.priceMinor,order.currency)}}</h2><p>用户：{{order.nickname}}（{{order.account}}）</p><p>积分：{{order.credits}}；付款凭据：{{order.paymentReference}}</p><p v-if="order.buyerNote">用户备注：{{order.buyerNote}}</p><button class="primary-button" :disabled="busy===order.id" @click="decide(order,true)">{{busy===order.id?'处理中…':'确认到账并发放积分'}}</button><button class="remove-button" :disabled="busy===order.id" @click="decide(order,false)">拒绝申请</button></article></section></main></template>

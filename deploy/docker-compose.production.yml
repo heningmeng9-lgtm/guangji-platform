@@ -1,0 +1,157 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-guangji}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+    volumes: [mysql_data:/var/lib/mysql]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: bitnamilegacy/minio:latest
+    restart: unless-stopped
+    user: "0:0"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+    volumes: [minio_data:/bitnami/minio/data]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  minio-init:
+    # Reuse the already-required Bitnami MinIO image: it includes `mc`, avoids
+    # a second Docker Hub repository, and is friendlier to registry mirrors.
+    image: bitnamilegacy/minio:latest
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec", "mc alias set local http://minio:9000 \"$${MINIO_ROOT_USER}\" \"$${MINIO_ROOT_PASSWORD}\"; mc mb --ignore-existing local/$${S3_BUCKET}"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET:-guangji}
+    mem_limit: 64m
+    depends_on:
+      minio: { condition: service_healthy }
+
+  ai-service:
+    build: ../ai-service
+    restart: unless-stopped
+    # Explicit public resolvers keep model access working when Docker Desktop's
+    # internal DNS proxy cannot resolve external model endpoints.
+    dns: [223.5.5.5, 119.29.29.29]
+    environment:
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
+      # A local path selects Milvus Lite. This is deliberately used by the 2C/2G
+      # all-in-one deployment; set MILVUS_URI to a remote Milvus/Zilliz endpoint
+      # after moving vector search off this host.
+      GUANGJI_MILVUS_URI: ${MILVUS_URI:-/data/milvus/guangji.db}
+      MILVUS_COLLECTION: ${MILVUS_COLLECTION:-guangji_knowledge_v2}
+      MILVUS_VECTOR_DIMENSION: ${MILVUS_VECTOR_DIMENSION:-1024}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      QWEN_API_KEY: ${QWEN_API_KEY:?Set QWEN_API_KEY}
+      QWEN_EMBEDDING_MODEL: ${QWEN_EMBEDDING_MODEL:-qwen3.7-text-embedding}
+      QWEN_RERANK_MODEL: ${QWEN_RERANK_MODEL:-qwen3.7-text-rerank}
+      # Keep numerical libraries from creating one worker per host CPU.
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    volumes: [milvus_lite_data:/data/milvus]
+    mem_limit: 384m
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    profiles: ["style-search"]
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms256m -Xmx256m
+    volumes: [elasticsearch_data:/usr/share/elasticsearch/data]
+    mem_limit: 384m
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    dns: [223.5.5.5, 119.29.29.29]
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-guangji}?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      DB_USER: ${MYSQL_USER:?Set MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx384m -XX:ActiveProcessorCount=2
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
+      STYLE_SEARCH_ENABLED: ${STYLE_SEARCH_ENABLED:-false}
+      STYLE_SEARCH_URL: ${STYLE_SEARCH_URL:-http://elasticsearch:9200}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-none}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_MODEL: ${QWEN_MODEL:-}
+      QWEN_VISION_MODEL: ${QWEN_VISION_MODEL:-}
+      QWEN_IMAGE_MODEL: ${QWEN_IMAGE_MODEL:-qwen-image-3.0-pro}
+      QWEN_IMAGE_BASE_URL: ${QWEN_IMAGE_BASE_URL:-${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_SSL: ${SMTP_SSL:-true}
+      EMAIL_LOG_FALLBACK: ${EMAIL_LOG_FALLBACK:-false}
+      ADMIN_BOOTSTRAP_ACCOUNT: ${ADMIN_BOOTSTRAP_ACCOUNT:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      ADMIN_BOOTSTRAP_NICKNAME: ${ADMIN_BOOTSTRAP_NICKNAME:-}
+      DEMO_UNLIMITED_ACCOUNT: guangji-demo
+      DEMO_UNLIMITED_PASSWORD: ${DEMO_UNLIMITED_PASSWORD:-}
+      DEMO_UNLIMITED_NICKNAME: ${DEMO_UNLIMITED_NICKNAME:-光迹体验账号}
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-s3}
+      LOCAL_STORAGE_DIR: /data/uploads
+      GUANGJI_APK_DIR: /data/uploads/apk
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-guangji}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-${MINIO_ROOT_USER:?Set MINIO_ROOT_USER}}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD}}
+      S3_PREFIX: ${S3_PREFIX:-guangji}
+      S3_PATH_STYLE: ${S3_PATH_STYLE:-true}
+    volumes: [uploads:/data/uploads]
+    depends_on:
+      mysql: { condition: service_healthy }
+      ai-service: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/status >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+
+  frontend:
+    build: ../frontend
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-8080}:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+    mem_limit: 48m
+
+volumes:
+  mysql_data:
+  uploads:
+  minio_data:
+  milvus_lite_data:
+  elasticsearch_data:

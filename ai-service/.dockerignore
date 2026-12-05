@@ -1,0 +1,7 @@
+.idea/
+.venv/
+.pytest_cache/
+__pycache__/
+tests/
+*.log
+run-local.ps1

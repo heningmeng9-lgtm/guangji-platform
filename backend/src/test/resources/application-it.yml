@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    # Deliberately has no fallback: acceptance tests must opt into a dedicated DB.
+    url: ${GUANGJI_TEST_DB_URL}
+    username: ${GUANGJI_TEST_DB_USER}
+    password: ${GUANGJI_TEST_DB_PASSWORD}
+  flyway:
+    enabled: true
+guangji:
+  storage-dir: ./target/independent-mysql-it-uploads

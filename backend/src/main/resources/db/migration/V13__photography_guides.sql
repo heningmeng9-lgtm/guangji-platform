@@ -1,0 +1,22 @@
+CREATE TABLE photography_guides (
+ id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ author_id BIGINT NOT NULL,
+ title VARCHAR(160) NOT NULL,
+ category VARCHAR(40) NOT NULL,
+ description VARCHAR(1000) NOT NULL,
+ body MEDIUMTEXT NOT NULL,
+ price_minor BIGINT NOT NULL DEFAULT 0,
+ copyright_notice VARCHAR(500) NOT NULL,
+ license_terms VARCHAR(1000) NOT NULL,
+ status VARCHAR(24) NOT NULL DEFAULT 'DRAFT',
+ review_reason VARCHAR(1000) NULL,
+ reviewer_id BIGINT NULL,
+ created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+ updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+ published_at DATETIME(6) NULL,
+ KEY idx_guides_public (status,published_at,id), KEY idx_guides_author (author_id,id),
+ CONSTRAINT fk_guide_author FOREIGN KEY (author_id) REFERENCES users(id),
+ CONSTRAINT fk_guide_reviewer FOREIGN KEY (reviewer_id) REFERENCES users(id),
+ CONSTRAINT ck_guide_price CHECK (price_minor >= 0),
+ CONSTRAINT ck_guide_status CHECK (status IN ('DRAFT','PENDING_REVIEW','PUBLISHED','REJECTED'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -1,0 +1,7 @@
+.idea/
+target/
+data/
+*.log
+hs_err_pid*.log
+replay_pid*.log
+run-local.ps1

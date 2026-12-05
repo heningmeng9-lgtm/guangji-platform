@@ -1,0 +1,1 @@
+ALTER TABLE privacy_requests ADD COLUMN processed_by BIGINT NULL AFTER processed_at, ADD COLUMN resolution VARCHAR(1000) NULL AFTER processed_by, ADD KEY idx_privacy_request_status(status,id), ADD CONSTRAINT fk_privacy_request_processor FOREIGN KEY(processed_by) REFERENCES users(id);

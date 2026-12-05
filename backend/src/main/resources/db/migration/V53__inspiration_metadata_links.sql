@@ -1,0 +1,2 @@
+ALTER TABLE inspirations ADD COLUMN group_name VARCHAR(80), ADD COLUMN analysis_status VARCHAR(16) NOT NULL DEFAULT 'IDLE';
+CREATE TABLE inspiration_plan_links (inspiration_id BIGINT NOT NULL,plan_id BIGINT NOT NULL,created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),PRIMARY KEY(inspiration_id,plan_id),FOREIGN KEY(inspiration_id) REFERENCES inspirations(id) ON DELETE CASCADE,FOREIGN KEY(plan_id) REFERENCES light_plans(id) ON DELETE CASCADE);

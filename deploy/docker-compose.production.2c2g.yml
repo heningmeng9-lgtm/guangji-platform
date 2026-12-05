@@ -1,0 +1,145 @@
+# Single-server deployment for a 2-core/2-GB host.
+# It deliberately uses a persistent local upload volume rather than MinIO so
+# deployment does not depend on a second object-storage image or service.
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-guangji}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+    volumes: [mysql_data:/var/lib/mysql]
+    # Keep MySQL predictable on the 2C/2G target instead of auto-sizing
+    # InnoDB buffers from the host's total memory.
+    command: --innodb-buffer-pool-size=96M --innodb-buffer-pool-instances=1 --performance-schema=OFF --max-connections=30 --table-open-cache=64 --tmp-table-size=16M --max-heap-table-size=16M --sort-buffer-size=1M --join-buffer-size=1M
+    mem_limit: 320m
+    pids_limit: 80
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  ai-service:
+    build: ../ai-service
+    restart: unless-stopped
+    environment:
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
+      MILVUS_URI: ${MILVUS_URI:-/data/milvus/guangji.db}
+      MILVUS_COLLECTION: ${MILVUS_COLLECTION:-guangji_knowledge_v2}
+      MILVUS_VECTOR_DIMENSION: ${MILVUS_VECTOR_DIMENSION:-1024}
+      ES_URL: http://elasticsearch:9200
+      ES_KNOWLEDGE_INDEX: ${ES_KNOWLEDGE_INDEX:-guangji-knowledge-v1}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      QWEN_API_KEY: ${QWEN_API_KEY:?Set QWEN_API_KEY}
+      QWEN_EMBEDDING_MODEL: ${QWEN_EMBEDDING_MODEL:-qwen3.7-text-embedding}
+      QWEN_RERANK_MODEL: ${QWEN_RERANK_MODEL:-qwen3.7-text-rerank}
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    volumes: [milvus_lite_data:/data/milvus]
+    # One Uvicorn worker plus Milvus Lite.  The workload is serialized by the
+    # Java queue, so extra workers would only duplicate the Lite process state.
+    mem_limit: 256m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - xpack.ml.enabled=false
+      - ES_JAVA_OPTS=-Xms256m -Xmx256m
+      - cluster.name=guangji-small
+      - action.destructive_requires_name=true
+      - indices.memory.index_buffer_size=5%
+      - indices.queries.cache.size=1%
+      - bootstrap.memory_lock=false
+    volumes: [es_data:/usr/share/elasticsearch/data]
+    # ES heap is deliberately not its process limit: Lucene/native memory still
+    # needs headroom.  This is a small-data trial profile, not a capacity claim.
+    mem_limit: 360m
+    pids_limit: 160
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-guangji}?useUnicode=true&characterEncoding=utf8&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true
+      DB_USER: ${MYSQL_USER:?Set MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      JAVA_TOOL_OPTIONS: -Xms96m -Xmx256m -XX:MaxDirectMemorySize=48m -XX:MaxMetaspaceSize=128m -XX:ActiveProcessorCount=2
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_INTERNAL_TOKEN: ${AI_INTERNAL_TOKEN:?Set AI_INTERNAL_TOKEN}
+      AI_CHAT_MODEL: ${AI_CHAT_MODEL:-none}
+      QWEN_BASE_URL: ${QWEN_BASE_URL:-}
+      QWEN_API_KEY: ${QWEN_API_KEY:-}
+      QWEN_MODEL: ${QWEN_MODEL:-}
+      QWEN_VISION_MODEL: ${QWEN_VISION_MODEL:-}
+      QWEN_IMAGE_MODEL: ${QWEN_IMAGE_MODEL:-qwen-image-3.0-pro}
+      QWEN_IMAGE_BASE_URL: ${QWEN_IMAGE_BASE_URL:-${QWEN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_SSL: ${SMTP_SSL:-true}
+      EMAIL_LOG_FALLBACK: ${EMAIL_LOG_FALLBACK:-false}
+      ADMIN_BOOTSTRAP_ACCOUNT: ${ADMIN_BOOTSTRAP_ACCOUNT:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      ADMIN_BOOTSTRAP_NICKNAME: ${ADMIN_BOOTSTRAP_NICKNAME:-}
+      DEMO_UNLIMITED_ACCOUNT: guangji-demo
+      DEMO_UNLIMITED_PASSWORD: ${DEMO_UNLIMITED_PASSWORD:-}
+      DEMO_UNLIMITED_NICKNAME: ${DEMO_UNLIMITED_NICKNAME:-光迹体验账号}
+      STORAGE_PROVIDER: local
+      LOCAL_STORAGE_DIR: /data/uploads
+      GUANGJI_APK_DIR: /data/apk
+      IMAGE_RETENTION_DAYS: ${IMAGE_RETENTION_DAYS:-30}
+      APK_MAX_BYTES: ${APK_MAX_BYTES:-125829120}
+      WORK_QUOTA_BYTES: ${WORK_QUOTA_BYTES:-209715200}
+      UPLOAD_MAX_FILE_SIZE: ${UPLOAD_MAX_FILE_SIZE:-125MB}
+      UPLOAD_MAX_REQUEST_SIZE: ${UPLOAD_MAX_REQUEST_SIZE:-130MB}
+    volumes: [uploads:/data/uploads, apk:/data/apk]
+    depends_on:
+      mysql: { condition: service_healthy }
+      ai-service: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
+    mem_limit: 384m
+    pids_limit: 160
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/status >/dev/null"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build: ../frontend
+    restart: unless-stopped
+    # The host Nginx proxy owns public ports 80/443.  Do not expose the
+    # application container's port directly to the Internet.
+    ports: ["127.0.0.1:${HTTP_PORT:-8080}:80"]
+    depends_on:
+      backend: { condition: service_healthy }
+    mem_limit: 32m
+    pids_limit: 32
+
+volumes:
+  mysql_data:
+  uploads:
+  apk:
+  milvus_lite_data:
+  es_data:
